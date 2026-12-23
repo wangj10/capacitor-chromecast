@@ -3,6 +3,7 @@ import type { ChromecastPlugin, InitializeOptions, LoadMediaOptions, SessionStat
 type NativeChromecastPlugin = {
     initialize(options: InitializeOptions): Promise<void>;
     show(): Promise<void>;
+    hide(): Promise<void>;
     loadMedia(options: LoadMediaOptions): Promise<void>;
     isConnected(): Promise<{
         isConnected: boolean;
@@ -17,6 +18,7 @@ export declare class ChromecastClient implements ChromecastPlugin {
     constructor(plugin?: NativeChromecastPlugin);
     initialize(options: InitializeOptions): Promise<void>;
     show(): Promise<void>;
+    hide(): Promise<void>;
     loadMedia(options: LoadMediaOptions): Promise<void>;
     isConnected(): Promise<boolean>;
     addListener(eventName: 'sessionStateChanged', listenerFunc: (event: SessionStateChangedEvent) => void): Promise<PluginListenerHandle>;

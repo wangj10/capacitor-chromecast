@@ -33,6 +33,9 @@ export class ChromecastClient {
     async show() {
         await this.plugin.show();
     }
+    async hide() {
+        await this.plugin.hide();
+    }
     async loadMedia(options) {
         await this.plugin.loadMedia(options);
     }

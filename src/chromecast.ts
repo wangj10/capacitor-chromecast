@@ -7,6 +7,7 @@ import { normalizeReceiverApplicationId } from './errors.js';
 type NativeChromecastPlugin = {
   initialize(options: InitializeOptions): Promise<void>;
   show(): Promise<void>;
+  hide(): Promise<void>;
   loadMedia(options: LoadMediaOptions): Promise<void>;
   isConnected(): Promise<{ isConnected: boolean }>;
   addListener(
@@ -56,6 +57,10 @@ export class ChromecastClient implements ChromecastPlugin {
 
   async show(): Promise<void> {
     await this.plugin.show();
+  }
+
+  async hide(): Promise<void> {
+    await this.plugin.hide();
   }
 
   async loadMedia(options: LoadMediaOptions): Promise<void> {
