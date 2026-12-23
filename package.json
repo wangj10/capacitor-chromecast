@@ -20,7 +20,7 @@
     "ios/Sources",
     "ios/Tests",
     "Package.swift",
-    "CapacitorChromecast.podspec",
+    "CapnativeCapacitorChromecast.podspec",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"

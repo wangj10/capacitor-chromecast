@@ -1,0 +1,192 @@
+{
+  "api": {
+    "name": "ChromecastPlugin",
+    "slug": "chromecastplugin",
+    "docs": "",
+    "tags": [],
+    "methods": [
+      {
+        "name": "initialize",
+        "signature": "(options: InitializeOptions) => Promise<void>",
+        "parameters": [
+          {
+            "name": "options",
+            "docs": "",
+            "type": "InitializeOptions"
+          }
+        ],
+        "returns": "Promise<void>",
+        "tags": [],
+        "docs": "Initializes the native Google Cast SDK with your receiver application ID.\n\nCall this once during application startup, or configure the same value in\n`capacitor.config.*` under `plugins.Chromecast.receiverApplicationId`.",
+        "complexTypes": [
+          "InitializeOptions"
+        ],
+        "slug": "initialize"
+      },
+      {
+        "name": "show",
+        "signature": "() => Promise<void>",
+        "parameters": [],
+        "returns": "Promise<void>",
+        "tags": [],
+        "docs": "Opens the official native Google Cast device picker.",
+        "complexTypes": [],
+        "slug": "show"
+      },
+      {
+        "name": "loadMedia",
+        "signature": "(options: LoadMediaOptions) => Promise<void>",
+        "parameters": [
+          {
+            "name": "options",
+            "docs": "",
+            "type": "LoadMediaOptions"
+          }
+        ],
+        "returns": "Promise<void>",
+        "tags": [],
+        "docs": "Loads media from a URL on the currently connected Chromecast device.",
+        "complexTypes": [
+          "LoadMediaOptions"
+        ],
+        "slug": "loadmedia"
+      },
+      {
+        "name": "isConnected",
+        "signature": "() => Promise<boolean>",
+        "parameters": [],
+        "returns": "Promise<boolean>",
+        "tags": [],
+        "docs": "Returns whether there is an active Chromecast device connection.",
+        "complexTypes": [],
+        "slug": "isconnected"
+      },
+      {
+        "name": "addListener",
+        "signature": "(eventName: 'sessionStateChanged', listenerFunc: (event: SessionStateChangedEvent) => void) => Promise<PluginListenerHandle>",
+        "parameters": [
+          {
+            "name": "eventName",
+            "docs": "",
+            "type": "'sessionStateChanged'"
+          },
+          {
+            "name": "listenerFunc",
+            "docs": "",
+            "type": "(event: SessionStateChangedEvent) => void"
+          }
+        ],
+        "returns": "Promise<PluginListenerHandle>",
+        "tags": [],
+        "docs": "",
+        "complexTypes": [
+          "PluginListenerHandle",
+          "SessionStateChangedEvent"
+        ],
+        "slug": "addlistenersessionstatechanged-"
+      },
+      {
+        "name": "removeAllListeners",
+        "signature": "() => Promise<void>",
+        "parameters": [],
+        "returns": "Promise<void>",
+        "tags": [],
+        "docs": "",
+        "complexTypes": [],
+        "slug": "removealllisteners"
+      }
+    ],
+    "properties": []
+  },
+  "interfaces": [
+    {
+      "name": "InitializeOptions",
+      "slug": "initializeoptions",
+      "docs": "",
+      "tags": [],
+      "methods": [],
+      "properties": [
+        {
+          "name": "receiverApplicationId",
+          "tags": [],
+          "docs": "Google Cast receiver application ID from the Google Cast Developer Console.\n\nThis must be an 8-character hexadecimal application ID such as `CC1AD845`.",
+          "complexTypes": [],
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "LoadMediaOptions",
+      "slug": "loadmediaoptions",
+      "docs": "",
+      "tags": [],
+      "methods": [],
+      "properties": [
+        {
+          "name": "url",
+          "tags": [],
+          "docs": "Absolute URL of the media to load on the connected Chromecast device.",
+          "complexTypes": [],
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "PluginListenerHandle",
+      "slug": "pluginlistenerhandle",
+      "docs": "",
+      "tags": [],
+      "methods": [],
+      "properties": [
+        {
+          "name": "remove",
+          "tags": [],
+          "docs": "",
+          "complexTypes": [],
+          "type": "() => Promise<void>"
+        }
+      ]
+    },
+    {
+      "name": "SessionStateChangedEvent",
+      "slug": "sessionstatechangedevent",
+      "docs": "",
+      "tags": [],
+      "methods": [],
+      "properties": [
+        {
+          "name": "state",
+          "tags": [],
+          "docs": "",
+          "complexTypes": [
+            "SessionState"
+          ],
+          "type": "SessionState"
+        }
+      ]
+    }
+  ],
+  "enums": [],
+  "typeAliases": [
+    {
+      "name": "SessionState",
+      "slug": "sessionstate",
+      "docs": "",
+      "types": [
+        {
+          "text": "'connecting'",
+          "complexTypes": []
+        },
+        {
+          "text": "'connected'",
+          "complexTypes": []
+        },
+        {
+          "text": "'disconnected'",
+          "complexTypes": []
+        }
+      ]
+    }
+  ],
+  "pluginConfigs": []
+}

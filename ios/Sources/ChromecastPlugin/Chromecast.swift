@@ -176,22 +176,6 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
             return normalizedReceiverApplicationId
         }
 
-        private final class MediaLoadRequestDelegate: NSObject, GCKRequestDelegate {
-            private let completion: (ChromecastPluginError?) -> Void
-
-            init(completion: @escaping (ChromecastPluginError?) -> Void) {
-                self.completion = completion
-            }
-
-            func requestDidComplete(_ request: GCKRequest) {
-                completion(nil)
-            }
-
-            func request(_ request: GCKRequest, didFailWithError error: GCKError) {
-                completion(.mediaLoadFailed)
-            }
-        }
-
         guard let storedReceiverApplicationId = userDefaults.string(forKey: Constants.receiverApplicationIdKey) else {
             return nil
         }
@@ -285,5 +269,21 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
 
     func sessionManager(_ sessionManager: GCKSessionManager, didFailToResumeSession session: GCKSession, withError error: Error?) {
         sessionStateChangedHandler?("disconnected")
+    }
+}
+
+private final class MediaLoadRequestDelegate: NSObject, GCKRequestDelegate {
+    private let completion: (ChromecastPluginError?) -> Void
+
+    init(completion: @escaping (ChromecastPluginError?) -> Void) {
+        self.completion = completion
+    }
+
+    func requestDidComplete(_ request: GCKRequest) {
+        completion(nil)
+    }
+
+    func request(_ request: GCKRequest, didFailWithError error: GCKError) {
+        completion(.mediaLoadFailed)
     }
 }
