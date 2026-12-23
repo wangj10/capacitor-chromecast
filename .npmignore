@@ -1,0 +1,3 @@
+# yarn/npm git installs need the committed build output
+!dist/
+!dist/**
