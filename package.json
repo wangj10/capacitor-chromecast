@@ -13,18 +13,6 @@
       "require": "./dist/plugin.cjs.js"
     }
   },
-  "files": [
-    "android/src/main/",
-    "android/build.gradle",
-    "dist/",
-    "ios/Sources",
-    "ios/Tests",
-    "Package.swift",
-    "CapnativeCapacitorChromecast.podspec",
-    "README.md",
-    "CHANGELOG.md",
-    "LICENSE"
-  ],
   "author": "Mario Shtika <marioshtika@example.com>",
   "license": "MIT",
   "repository": {
