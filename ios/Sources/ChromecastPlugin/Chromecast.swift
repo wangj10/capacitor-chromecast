@@ -49,6 +49,7 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
     private var activeReceiverApplicationId: String?
     private var sessionListenerAttached = false
     private var mediaLoadRequestDelegates: [Int: MediaLoadRequestDelegate] = [:]
+    private weak var activeCastButtonOverlay: UIView?
 
     var sessionStateChangedHandler: ((String) -> Void)?
 
@@ -90,8 +91,41 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
             throw ChromecastPluginError.castNotAvailable
         }
 
-        let castButton = reusableCastButton(in: hostView)
-        castButton.sendActions(for: .touchUpInside)
+        // Present the cast button as a visible, centered overlay. Triggering
+        // a hidden GCKUICastButton via sendActions no longer opens the device
+        // chooser on recent iOS versions, so the user taps the real button.
+        dismissCastButtonOverlay()
+
+        let side: CGFloat = 220
+        let overlay = UIView(frame: CGRect(
+            x: hostView.bounds.midX - side / 2,
+            y: hostView.bounds.midY - side / 2,
+            width: side,
+            height: side
+        ))
+        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.75)
+        overlay.layer.cornerRadius = 16
+        overlay.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
+        overlay.tag = Constants.temporaryCastButtonTag
+
+        let castButton = GCKUICastButton()
+        castButton.frame = overlay.bounds
+        castButton.tintColor = .white
+        castButton.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay.addSubview(castButton)
+
+        hostView.addSubview(overlay)
+        activeCastButtonOverlay = overlay
+    }
+
+    func hide() {
+        if Thread.isMainThread {
+            dismissCastButtonOverlay()
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.dismissCastButtonOverlay()
+            }
+        }
     }
 
     func loadMedia(
@@ -226,21 +260,9 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
         return hostWindow?.rootViewController?.view
     }
 
-    private func reusableCastButton(in hostView: UIView) -> GCKUICastButton {
-        if let existingButton = hostView.viewWithTag(Constants.temporaryCastButtonTag) as? GCKUICastButton {
-            return existingButton
-        }
-
-        let castButton = GCKUICastButton(frame: CGRect(x: -100, y: -100, width: 44, height: 44))
-        castButton.alpha = 0.01
-        castButton.tag = Constants.temporaryCastButtonTag
-        hostView.addSubview(castButton)
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak castButton] in
-            castButton?.removeFromSuperview()
-        }
-
-        return castButton
+    private func dismissCastButtonOverlay() {
+        activeCastButtonOverlay?.removeFromSuperview()
+        activeCastButtonOverlay = nil
     }
 
     private func storeReceiverApplicationId(_ receiverApplicationId: String) {

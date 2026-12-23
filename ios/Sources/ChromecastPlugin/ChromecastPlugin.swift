@@ -8,6 +8,7 @@ public class ChromecastPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "initialize", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "show", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "hide", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "loadMedia", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "isConnected", returnType: CAPPluginReturnPromise)
     ]
@@ -53,6 +54,13 @@ public class ChromecastPlugin: CAPPlugin, CAPBridgedPlugin {
             } catch {
                 call.reject("Failed to open the Google Cast device picker.", ChromecastPluginError.castNotAvailable.code, error)
             }
+        }
+    }
+
+    @objc func hide(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.implementation.hide()
+            call.resolve()
         }
     }
 
