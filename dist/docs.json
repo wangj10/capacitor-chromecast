@@ -34,6 +34,16 @@
         "slug": "show"
       },
       {
+        "name": "hide",
+        "signature": "() => Promise<void>",
+        "parameters": [],
+        "returns": "Promise<void>",
+        "tags": [],
+        "docs": "Dismisses the native cast device picker overlay if present.",
+        "complexTypes": [],
+        "slug": "hide"
+      },
+      {
         "name": "loadMedia",
         "signature": "(options: LoadMediaOptions) => Promise<void>",
         "parameters": [

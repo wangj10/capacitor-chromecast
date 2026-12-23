@@ -16,6 +16,10 @@ export class ChromecastWeb extends WebPlugin implements ChromecastPlugin {
     throw unsupportedPlatformError();
   }
 
+  async hide(): Promise<void> {
+    // Nothing to hide on web.
+  }
+
   async loadMedia(options: LoadMediaOptions): Promise<void> {
     void options;
     throw unsupportedPlatformError();

@@ -9,6 +9,9 @@ export class ChromecastWeb extends WebPlugin {
     async show() {
         throw unsupportedPlatformError();
     }
+    async hide() {
+        // Nothing to hide on web.
+    }
     async loadMedia(options) {
         void options;
         throw unsupportedPlatformError();

@@ -37,6 +37,11 @@ export interface ChromecastPlugin {
   show(): Promise<void>;
 
   /**
+   * Dismisses the native cast device picker overlay if present.
+   */
+  hide(): Promise<void>;
+
+  /**
    * Loads media from a URL on the currently connected Chromecast device.
    */
   loadMedia(options: LoadMediaOptions): Promise<void>;

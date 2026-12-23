@@ -2,6 +2,8 @@ package com.marioshtika.capacitorchromecast
 
 import android.content.Context
 import android.net.Uri
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
@@ -43,6 +45,7 @@ class ChromecastPlugin : Plugin() {
     private var activeReceiverApplicationId: String? = null
     private var castContext: CastContext? = null
     private var sessionManagerListener: SessionManagerListener<CastSession>? = null
+    private var mediaRouteButton: MediaRouteButton? = null
 
     override fun load() {
         super.load()
@@ -216,10 +219,17 @@ class ChromecastPlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        dismissDevicePickerOverlay()
         detachSessionManagerListener()
         super.handleOnDestroy()
     }
 
+    /**
+     * Presents a user-visible overlay containing the Cast-factory-backed
+     * MediaRouteButton. Programmatic performClick() on a hidden route button
+     * no longer opens the route chooser dialog, so the user taps the real
+     * button (which reliably opens the native device list).
+     */
     private fun showNativeDevicePicker(call: PluginCall) {
         val fragmentActivity = activity as? FragmentActivity
         if (fragmentActivity == null) {
@@ -233,25 +243,42 @@ class ChromecastPlugin : Plugin() {
             return
         }
 
+        dismissDevicePickerOverlay()
+
         val themedContext = ContextThemeWrapper(fragmentActivity, androidx.mediarouter.R.style.Theme_MediaRouter)
-        val mediaRouteButton = MediaRouteButton(themedContext).apply {
-            alpha = 0f
-            visibility = View.INVISIBLE
-        }
-
-        CastButtonFactory.setUpMediaRouteButton(fragmentActivity, mediaRouteButton)
-        rootView.addView(mediaRouteButton, FrameLayout.LayoutParams(1, 1))
-
-        mediaRouteButton.post {
-            try {
-                mediaRouteButton.performClick()
-                call.resolve()
-            } catch (exception: Exception) {
-                call.reject(CAST_NOT_AVAILABLE_MESSAGE, "CAST_NOT_AVAILABLE", exception)
-            } finally {
-                rootView.removeView(mediaRouteButton)
+        val button = MediaRouteButton(themedContext).apply {
+            val side = 220
+            val density = resources.displayMetrics.density
+            val sizePx = (side * density).toInt()
+            val background = GradientDrawable().apply {
+                setColor(Color.argb(190, 0, 0, 0))
+                cornerRadius = 16 * density
             }
+            setBackgroundDrawable(background)
+            val params = FrameLayout.LayoutParams(sizePx, sizePx)
+            params.gravity = android.view.Gravity.CENTER
+            layoutParams = params
         }
+
+        CastButtonFactory.setUpMediaRouteButton(fragmentActivity, button)
+        rootView.addView(button)
+        mediaRouteButton = button
+
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun hide(call: PluginCall) {
+        dismissDevicePickerOverlay()
+        call.resolve()
+    }
+
+    private fun dismissDevicePickerOverlay() {
+        val button = mediaRouteButton ?: return
+        button.parent?.let { parent ->
+            (parent as? ViewGroup)?.removeView(button)
+        }
+        mediaRouteButton = null
     }
 
     private fun initializeCastContextIfNeeded(receiverApplicationId: String): CastContext {
