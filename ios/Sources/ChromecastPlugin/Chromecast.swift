@@ -51,6 +51,9 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
     private var mediaLoadRequestDelegates: [Int: MediaLoadRequestDelegate] = [:]
     private weak var activeCastButtonOverlay: UIView?
 
+    /** Test opt-in: discover by media namespace instead of receiver app ID (see initializeCastContextIfNeeded). */
+    var discoveryByNamespaces = false
+
     var sessionStateChangedHandler: ((String) -> Void)?
 
     override init() {
@@ -231,7 +234,18 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
         storeReceiverApplicationId(normalizedReceiverApplicationId)
 
         if !GCKCastContext.isSharedInstanceInitialized() {
-            let discoveryCriteria = GCKDiscoveryCriteria(applicationID: normalizedReceiverApplicationId)
+            let discoveryCriteria: GCKDiscoveryCriteria
+            if discoveryByNamespaces {
+                // Test mode: match devices by the standard media namespace instead
+                // of the receiver app ID. Discovers devices that broadcast the plain
+                // _googlecast._tcp service (e.g. AirServer on a Mac) which the
+                // app-ID-prefixed query misses on iOS.
+                discoveryCriteria = GCKDiscoveryCriteria(namespaces: ["urn:x-cast:com.google.cast.media"])
+                print("[ChromecastPlugin] discovery mode: namespaces (urn:x-cast:com.google.cast.media) — app-ID filter OFF")
+            } else {
+                discoveryCriteria = GCKDiscoveryCriteria(applicationID: normalizedReceiverApplicationId)
+                print("[ChromecastPlugin] discovery mode: applicationID (\(normalizedReceiverApplicationId))")
+            }
             let options = GCKCastOptions(discoveryCriteria: discoveryCriteria)
             options.physicalVolumeButtonsWillControlDeviceVolume = true
             GCKCastContext.setSharedInstanceWith(options)

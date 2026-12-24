@@ -16,6 +16,10 @@ public class ChromecastPlugin: CAPPlugin, CAPBridgedPlugin {
     private let implementation = Chromecast()
 
     public override func load() {
+        // Test opt-in: switch discovery from receiver app ID to media namespace,
+        // which finds plain _googlecast._tcp broadcasters (AirServer on Mac).
+        implementation.discoveryByNamespaces = self.getConfig().getBoolean("discoveryByNamespaces", false)
+
         implementation.sessionStateChangedHandler = { [weak self] state in
             self?.notifyListeners("sessionStateChanged", data: ["state": state])
         }
