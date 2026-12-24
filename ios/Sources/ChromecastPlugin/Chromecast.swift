@@ -86,7 +86,13 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
         // Empty/omitted ID opts into generic discovery: nothing to validate or
         // store, the cast context initializes from the config discovery mode.
         guard let receiverApplicationId, !receiverApplicationId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            // Clear any previously stored receiver ID so show/isConnected/
+            // loadMedia do not get hijacked into the app-ID branch by stale
+            // UserDefaults from an earlier ID-based initialization.
+            userDefaults.removeObject(forKey: Constants.receiverApplicationIdKey)
+            activeReceiverApplicationId = nil
             try initializeCastContext(receiverApplicationId: nil)
+            attachSessionListenerIfNeeded()
             return
         }
 
@@ -166,12 +172,19 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
             throw ChromecastPluginError.invalidMediaUrl
         }
 
-        let receiverApplicationId = try resolveReceiverApplicationId(configuredReceiverApplicationId: configuredReceiverApplicationId)
-        guard let receiverApplicationId else {
+        // Receiver ID is only required for launching the receiver app in
+        // app-ID mode. In generic (namespace) mode the session is already live
+        // on the connected device; blocking media loading on a missing ID
+        // would make the whole flow dead-end after a successful connection.
+        if let receiverApplicationId = try resolveReceiverApplicationId(configuredReceiverApplicationId: configuredReceiverApplicationId) {
+            try initializeCastContextIfNeeded(receiverApplicationId: receiverApplicationId)
+        } else if discoveryByNamespaces || GCKCastContext.isSharedInstanceInitialized() {
+            // Generic mode (or any existing context): ensure discovery runs,
+            // then continue with the session below.
+            try initializeCastContext(receiverApplicationId: nil)
+        } else {
             throw ChromecastPluginError.notInitialized
         }
-
-        try initializeCastContextIfNeeded(receiverApplicationId: receiverApplicationId)
 
         guard
             GCKCastContext.isSharedInstanceInitialized(),
