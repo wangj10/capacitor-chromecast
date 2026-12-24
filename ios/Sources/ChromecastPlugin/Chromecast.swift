@@ -75,15 +75,11 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
 
         if let receiverApplicationId = try resolveReceiverApplicationId(configuredReceiverApplicationId: configuredReceiverApplicationId) {
             try initializeCastContextIfNeeded(receiverApplicationId: receiverApplicationId)
-        } else if discoveryByNamespaces {
-            // Generic mode: initialize the context without a receiver ID so
-            // discovery (and show/isConnected) never dead-ends here.
-            try initializeCastContext(receiverApplicationId: nil)
         } else {
-            // Intentional no-op fallback: neither a configured receiver ID nor
-            // namespace discovery. Log it so a silent skip is visible when
-            // auditing capacitor.config wiring at app start.
-            print("[ChromecastPlugin] prepare skipped: no receiverApplicationId configured and discoveryByNamespaces=false; waiting for an explicit initialize(...)")
+            // No stored/config ID means generic (namespace) mode: JS initialize()
+            // without an ID opts into it, so the config flag alone must not gate
+            // the shared context here. Discovery is live before the first show().
+            try initializeCastContext(receiverApplicationId: nil)
         }
     }
 
@@ -107,13 +103,13 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
 
     func show(configuredReceiverApplicationId: String?) throws {
         // Generic mode: no stored/config ID. The cast context can already run
-        // from namespace discovery; never block the picker on a missing ID.
+        // from namespace discovery; never block the picker on a missing ID or
+        // on the discoveryByNamespaces config flag — JS initialize() without
+        // an ID is the opt-in, so show() must reach the overlay regardless.
         if let receiverApplicationId = try resolveReceiverApplicationId(configuredReceiverApplicationId: configuredReceiverApplicationId) {
             try initializeCastContextIfNeeded(receiverApplicationId: receiverApplicationId)
-        } else if discoveryByNamespaces {
-            try initializeCastContext(receiverApplicationId: nil)
         } else {
-            throw ChromecastPluginError.notInitialized
+            try initializeCastContext(receiverApplicationId: nil)
         }
 
         // Cold-start tolerance: the scene / key window may still be coming up
@@ -183,12 +179,11 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
         // would make the whole flow dead-end after a successful connection.
         if let receiverApplicationId = try resolveReceiverApplicationId(configuredReceiverApplicationId: configuredReceiverApplicationId) {
             try initializeCastContextIfNeeded(receiverApplicationId: receiverApplicationId)
-        } else if discoveryByNamespaces || GCKCastContext.isSharedInstanceInitialized() {
-            // Generic mode (or any existing context): ensure discovery runs,
-            // then continue with the session below.
-            try initializeCastContext(receiverApplicationId: nil)
         } else {
-            throw ChromecastPluginError.notInitialized
+            // Generic mode: no ID, or any existing context. Same contract as
+            // show() — a missing ID opts into generic discovery instead of
+            // throwing notInitialized, so media loading still works.
+            try initializeCastContext(receiverApplicationId: nil)
         }
 
         guard
@@ -231,6 +226,11 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
     func isConnected(configuredReceiverApplicationId: String?) throws -> Bool {
         if let receiverApplicationId = try resolveReceiverApplicationId(configuredReceiverApplicationId: configuredReceiverApplicationId) {
             try initializeCastContextIfNeeded(receiverApplicationId: receiverApplicationId)
+        } else {
+            // Generic mode: same contract as show()/loadMedia(), never throw
+            // notInitialized on a missing ID — an unconnected context is just
+            // an isConnected=false result.
+            try initializeCastContext(receiverApplicationId: nil)
         }
 
         guard GCKCastContext.isSharedInstanceInitialized() else {
