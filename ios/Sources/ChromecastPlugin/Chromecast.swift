@@ -247,15 +247,16 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
     }
 
     private func activeHostView() -> UIView? {
-        let windowScene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windowScene = scenes.first { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
 
         let hostWindow = windowScene?.windows.first(where: \.isKeyWindow)
-            ?? UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .first(where: \.isKeyWindow)
+            ?? scenes.flatMap(\.windows).first(where: \.isKeyWindow)
+
+        if hostWindow == nil {
+            let sceneStates = scenes.map { "\($0.activationState.rawValue)" }.joined(separator: ",")
+            print("[ChromecastPlugin] activeHostView FAILED: no key window found — scene count=\(scenes.count), states=[\(sceneStates)] (0=unattached 1=foregroundActive 2=foregroundInactive 3=background), windows per scene=\(scenes.map { String($0.windows.count) }.joined(separator: ","))")
+        }
 
         return hostWindow?.rootViewController?.view
     }

@@ -35,10 +35,13 @@ public class ChromecastPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             do {
                 try self.implementation.initialize(receiverApplicationId: call.getString("receiverApplicationId") ?? "")
+                print("[ChromecastPlugin] initialize OK (receiver \(call.getString("receiverApplicationId") ?? ""))")
                 call.resolve()
             } catch let error as ChromecastPluginError {
+                print("[ChromecastPlugin] initialize FAILED (\(error.code)): \(error.message)")
                 call.reject(error.message, error.code)
             } catch {
+                print("[ChromecastPlugin] initialize FAILED (unexpected): \(error)")
                 call.reject("Failed to initialize Google Cast.", ChromecastPluginError.castConnectionFailed.code, error)
             }
         }
@@ -48,10 +51,13 @@ public class ChromecastPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             do {
                 try self.implementation.show(configuredReceiverApplicationId: self.getConfig().getString("receiverApplicationId"))
+                print("[ChromecastPlugin] show OK: cast button overlay added to host view")
                 call.resolve()
             } catch let error as ChromecastPluginError {
+                print("[ChromecastPlugin] show FAILED (\(error.code)): \(error.message)")
                 call.reject(error.message, error.code)
             } catch {
+                print("[ChromecastPlugin] show FAILED (unexpected): \(error)")
                 call.reject("Failed to open the Google Cast device picker.", ChromecastPluginError.castNotAvailable.code, error)
             }
         }
