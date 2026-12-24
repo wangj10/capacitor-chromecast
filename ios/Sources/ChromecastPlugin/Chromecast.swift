@@ -79,6 +79,11 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
             // Generic mode: initialize the context without a receiver ID so
             // discovery (and show/isConnected) never dead-ends here.
             try initializeCastContext(receiverApplicationId: nil)
+        } else {
+            // Intentional no-op fallback: neither a configured receiver ID nor
+            // namespace discovery. Log it so a silent skip is visible when
+            // auditing capacitor.config wiring at app start.
+            print("[ChromecastPlugin] prepare skipped: no receiverApplicationId configured and discoveryByNamespaces=false; waiting for an explicit initialize(...)")
         }
     }
 
@@ -207,8 +212,17 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
         }
 
         let delegate = MediaLoadRequestDelegate { [weak self] error in
-            self?.mediaLoadRequestDelegates.removeValue(forKey: requestIdentifier)
-            completion(error)
+            // GCKRequest delegate callbacks have no documented thread guarantee;
+            // the delegate map is main-thread-confined elsewhere, so hop over.
+            let finish = {
+                self?.mediaLoadRequestDelegates.removeValue(forKey: requestIdentifier)
+                completion(error)
+            }
+            if Thread.isMainThread {
+                finish()
+            } else {
+                DispatchQueue.main.async(execute: finish)
+            }
         }
         mediaLoadRequestDelegates[requestIdentifier] = delegate
         request.delegate = delegate
@@ -255,7 +269,20 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
     private func initializeCastContextIfNeeded(receiverApplicationId: String) throws {
         let normalizedReceiverApplicationId = try Self.validateReceiverApplicationId(receiverApplicationId)
 
-        if let activeReceiverApplicationId, activeReceiverApplicationId != normalizedReceiverApplicationId {
+        // Context is set once per process. Switching between the generic
+        // (namespace) mode and a fixed app ID inside one lifetime cannot swap
+        // the discovery strategy: GCKCastContext is a one-shot singleton. A
+        // generic-mode context (activeReceiverApplicationId == nil) that is
+        // later asked to use a specific ID is a mode conflict, not a device
+        // swap — surface it with a distinct log instead of a misleading
+        // CAST_CONNECTION_FAILED for both cases.
+        if let activeReceiverApplicationId {
+            if activeReceiverApplicationId != normalizedReceiverApplicationId {
+                print("[ChromecastPlugin] receiver ID conflict: initialized with \(activeReceiverApplicationId), requested \(normalizedReceiverApplicationId)")
+                throw ChromecastPluginError.castConnectionFailed
+            }
+        } else if GCKCastContext.isSharedInstanceInitialized() {
+            print("[ChromecastPlugin] discovery mode conflict: context already runs in generic (namespace) mode; a fixed app ID requires an app restart")
             throw ChromecastPluginError.castConnectionFailed
         }
 

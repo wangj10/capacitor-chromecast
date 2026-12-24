@@ -21,7 +21,15 @@ public class ChromecastPlugin: CAPPlugin, CAPBridgedPlugin {
         implementation.discoveryByNamespaces = self.getConfig().getBoolean("discoveryByNamespaces", false)
 
         implementation.sessionStateChangedHandler = { [weak self] state in
-            self?.notifyListeners("sessionStateChanged", data: ["state": state])
+            // GCKSessionManager listener callbacks have no documented thread
+            // guarantee: hop to main before notifying so state emission and
+            // listener access are consistently main-thread-confined.
+            let emit: () -> Void = { self?.notifyListeners("sessionStateChanged", data: ["state": state]) }
+            if Thread.isMainThread {
+                emit()
+            } else {
+                DispatchQueue.main.async(execute: emit)
+            }
         }
 
         DispatchQueue.main.async { [weak self] in
