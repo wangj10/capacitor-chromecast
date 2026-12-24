@@ -87,7 +87,11 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
 
         try initializeCastContextIfNeeded(receiverApplicationId: receiverApplicationId)
 
-        guard let hostView = activeHostView() else {
+        // Cold-start tolerance: the scene / key window may still be coming up
+        // (foregroundActive transition) when JS fires show() right after app
+        // launch. Poll briefly on the main thread instead of failing dead.
+        guard let hostView = waitForActiveHostView(timeout: 1.5) else {
+            print("[ChromecastPlugin] activeHostView FAILED: no host view became available within 1.5s (cold start race)")
             throw ChromecastPluginError.castNotAvailable
         }
 
@@ -259,6 +263,27 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
         }
 
         return hostWindow?.rootViewController?.view
+    }
+
+    /// Polls the main run loop briefly for a usable host view. A synchronous
+    /// lookup can fail during the cold-start window (scene not yet foreground
+    /// active / key window not set); polling covers that race without making
+    /// the JS side retry.
+    private func waitForActiveHostView(timeout: TimeInterval) -> UIView? {
+        if Thread.isMainThread {
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                if let hostView = activeHostView() {
+                    return hostView
+                }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            }
+            return activeHostView()
+        } else {
+            return DispatchQueue.main.sync {
+                self.waitForActiveHostView(timeout: timeout)
+            }
+        }
     }
 
     private func dismissCastButtonOverlay() {
