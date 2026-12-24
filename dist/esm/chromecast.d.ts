@@ -16,7 +16,7 @@ export declare class ChromecastClient implements ChromecastPlugin {
     private initializedReceiverApplicationId?;
     private initializePromise?;
     constructor(plugin?: NativeChromecastPlugin);
-    initialize(options: InitializeOptions): Promise<void>;
+    initialize(options?: InitializeOptions): Promise<void>;
     show(): Promise<void>;
     hide(): Promise<void>;
     loadMedia(options: LoadMediaOptions): Promise<void>;

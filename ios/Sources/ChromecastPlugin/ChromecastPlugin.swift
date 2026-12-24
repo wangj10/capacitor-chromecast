@@ -38,8 +38,9 @@ public class ChromecastPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func initialize(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             do {
-                try self.implementation.initialize(receiverApplicationId: call.getString("receiverApplicationId") ?? "")
-                print("[ChromecastPlugin] initialize OK (receiver \(call.getString("receiverApplicationId") ?? ""))")
+                let receiverApplicationId = call.getString("receiverApplicationId")
+                try self.implementation.initialize(receiverApplicationId: receiverApplicationId)
+                print("[ChromecastPlugin] initialize OK (receiver \(receiverApplicationId ?? "<generic: namespace discovery>"))")
                 call.resolve()
             } catch let error as ChromecastPluginError {
                 print("[ChromecastPlugin] initialize FAILED (\(error.code)): \(error.message)")

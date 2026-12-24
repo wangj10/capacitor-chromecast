@@ -3,4 +3,4 @@ export declare const RECEIVER_APPLICATION_ID_VALIDATION_MESSAGE = "Receiver appl
 export declare const createChromecastError: (code: ChromecastErrorCode, message: string) => Error & {
     code: ChromecastErrorCode;
 };
-export declare const normalizeReceiverApplicationId: (value: string | null | undefined) => string;
+export declare const normalizeReceiverApplicationId: (value: string | null | undefined) => string | undefined;

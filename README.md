@@ -112,6 +112,7 @@ If you use the full Bluetooth-enabled Google Cast SDK in your app setup, Google 
 
 * [`initialize(...)`](#initialize)
 * [`show()`](#show)
+* [`hide()`](#hide)
 * [`loadMedia(...)`](#loadmedia)
 * [`isConnected()`](#isconnected)
 * [`addListener('sessionStateChanged', ...)`](#addlistenersessionstatechanged-)
@@ -127,7 +128,7 @@ If you use the full Bluetooth-enabled Google Cast SDK in your app setup, Google 
 ### initialize(...)
 
 ```typescript
-initialize(options: InitializeOptions) => Promise<void>
+initialize(options?: InitializeOptions | undefined) => Promise<void>
 ```
 
 Initializes the native Google Cast SDK with your receiver application ID.
@@ -149,6 +150,17 @@ show() => Promise<void>
 ```
 
 Opens the official native Google Cast device picker.
+
+--------------------
+
+
+### hide()
+
+```typescript
+hide() => Promise<void>
+```
+
+Dismisses the native cast device picker overlay if present.
 
 --------------------
 
@@ -211,9 +223,9 @@ removeAllListeners() => Promise<void>
 
 #### InitializeOptions
 
-| Prop                        | Type                | Description                                                                                                                                            |
-| --------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **`receiverApplicationId`** | <code>string</code> | Google Cast receiver application ID from the Google Cast Developer Console. This must be an 8-character hexadecimal application ID such as `CC1AD845`. |
+| Prop                        | Type                | Description                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`receiverApplicationId`** | <code>string</code> | Google Cast receiver application ID from the Google Cast Developer Console. This must be an 8-character hexadecimal application ID such as `CC1AD845`. Optional: when omitted (or when configured as a generic discovery mode), discovery matches devices by the standard media namespace (`urn:x-cast:com.google.cast.media`) instead of a receiver application ID. |
 
 
 #### LoadMediaOptions

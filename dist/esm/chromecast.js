@@ -8,7 +8,9 @@ export class ChromecastClient {
         this.plugin = plugin;
     }
     async initialize(options) {
-        const receiverApplicationId = normalizeReceiverApplicationId(options.receiverApplicationId);
+        // Empty/omitted ID opts into generic discovery: only a non-empty value is
+        // validated, so the generic path is never blocked by ID validation.
+        const receiverApplicationId = normalizeReceiverApplicationId(options === null || options === void 0 ? void 0 : options.receiverApplicationId);
         if (this.initializedReceiverApplicationId === receiverApplicationId) {
             return;
         }
@@ -18,7 +20,7 @@ export class ChromecastClient {
                 return;
             }
         }
-        const initializePromise = this.plugin.initialize({ receiverApplicationId });
+        const initializePromise = this.plugin.initialize(Object.assign({}, (receiverApplicationId ? { receiverApplicationId } : {})));
         this.initializePromise = initializePromise;
         try {
             await initializePromise;

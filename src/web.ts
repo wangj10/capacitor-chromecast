@@ -7,8 +7,11 @@ const unsupportedPlatformError = () =>
   createChromecastError('UNSUPPORTED_PLATFORM', 'Chromecast is not supported on the web platform.');
 
 export class ChromecastWeb extends WebPlugin implements ChromecastPlugin {
-  async initialize(options: InitializeOptions): Promise<void> {
-    normalizeReceiverApplicationId(options.receiverApplicationId);
+  async initialize(options?: InitializeOptions): Promise<void> {
+    // Optional: generic mode passes no ID; only validate when one is given.
+    if (options?.receiverApplicationId) {
+      normalizeReceiverApplicationId(options.receiverApplicationId);
+    }
     throw unsupportedPlatformError();
   }
 

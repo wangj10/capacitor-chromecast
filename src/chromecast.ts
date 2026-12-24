@@ -27,8 +27,10 @@ export class ChromecastClient implements ChromecastPlugin {
 
   constructor(private readonly plugin: NativeChromecastPlugin = nativeChromecastPlugin) {}
 
-  async initialize(options: InitializeOptions): Promise<void> {
-    const receiverApplicationId = normalizeReceiverApplicationId(options.receiverApplicationId);
+  async initialize(options?: InitializeOptions): Promise<void> {
+    // Empty/omitted ID opts into generic discovery: only a non-empty value is
+    // validated, so the generic path is never blocked by ID validation.
+    const receiverApplicationId = normalizeReceiverApplicationId(options?.receiverApplicationId);
 
     if (this.initializedReceiverApplicationId === receiverApplicationId) {
       return;
@@ -42,7 +44,9 @@ export class ChromecastClient implements ChromecastPlugin {
       }
     }
 
-    const initializePromise = this.plugin.initialize({ receiverApplicationId });
+    const initializePromise = this.plugin.initialize({
+      ...(receiverApplicationId ? { receiverApplicationId } : {})
+    });
     this.initializePromise = initializePromise;
 
     try {

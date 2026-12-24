@@ -7,12 +7,12 @@
     "methods": [
       {
         "name": "initialize",
-        "signature": "(options: InitializeOptions) => Promise<void>",
+        "signature": "(options?: InitializeOptions | undefined) => Promise<void>",
         "parameters": [
           {
             "name": "options",
             "docs": "",
-            "type": "InitializeOptions"
+            "type": "InitializeOptions | undefined"
           }
         ],
         "returns": "Promise<void>",
@@ -119,9 +119,9 @@
         {
           "name": "receiverApplicationId",
           "tags": [],
-          "docs": "Google Cast receiver application ID from the Google Cast Developer Console.\n\nThis must be an 8-character hexadecimal application ID such as `CC1AD845`.",
+          "docs": "Google Cast receiver application ID from the Google Cast Developer Console.\n\nThis must be an 8-character hexadecimal application ID such as `CC1AD845`.\n\nOptional: when omitted (or when configured as a generic discovery mode),\ndiscovery matches devices by the standard media namespace\n(`urn:x-cast:com.google.cast.media`) instead of a receiver application ID.",
           "complexTypes": [],
-          "type": "string"
+          "type": "string | undefined"
         }
       ]
     },

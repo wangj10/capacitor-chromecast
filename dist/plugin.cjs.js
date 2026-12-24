@@ -12,7 +12,12 @@ const createChromecastError = (code, message) => {
 };
 const normalizeReceiverApplicationId = (value) => {
     const normalized = value === null || value === void 0 ? void 0 : value.trim().toUpperCase();
-    if (normalized && RECEIVER_APPLICATION_ID_PATTERN.test(normalized)) {
+    // No ID given: callers opt into generic (namespace) discovery and provide
+    // no receiver application ID filter. Nothing to validate.
+    if (!normalized) {
+        return undefined;
+    }
+    if (RECEIVER_APPLICATION_ID_PATTERN.test(normalized)) {
         return normalized;
     }
     throw createChromecastError('INVALID_RECEIVER_APPLICATION_ID', RECEIVER_APPLICATION_ID_VALIDATION_MESSAGE);
@@ -26,7 +31,9 @@ class ChromecastClient {
         this.plugin = plugin;
     }
     async initialize(options) {
-        const receiverApplicationId = normalizeReceiverApplicationId(options.receiverApplicationId);
+        // Empty/omitted ID opts into generic discovery: only a non-empty value is
+        // validated, so the generic path is never blocked by ID validation.
+        const receiverApplicationId = normalizeReceiverApplicationId(options === null || options === void 0 ? void 0 : options.receiverApplicationId);
         if (this.initializedReceiverApplicationId === receiverApplicationId) {
             return;
         }
@@ -36,7 +43,7 @@ class ChromecastClient {
                 return;
             }
         }
-        const initializePromise = this.plugin.initialize({ receiverApplicationId });
+        const initializePromise = this.plugin.initialize(Object.assign({}, (receiverApplicationId ? { receiverApplicationId } : {})));
         this.initializePromise = initializePromise;
         try {
             await initializePromise;
@@ -75,7 +82,10 @@ const Chromecast = createChromecast();
 const unsupportedPlatformError = () => createChromecastError('UNSUPPORTED_PLATFORM', 'Chromecast is not supported on the web platform.');
 class ChromecastWeb extends core.WebPlugin {
     async initialize(options) {
-        normalizeReceiverApplicationId(options.receiverApplicationId);
+        // Optional: generic mode passes no ID; only validate when one is given.
+        if (options === null || options === void 0 ? void 0 : options.receiverApplicationId) {
+            normalizeReceiverApplicationId(options.receiverApplicationId);
+        }
         throw unsupportedPlatformError();
     }
     async show() {

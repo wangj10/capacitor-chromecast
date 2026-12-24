@@ -8,7 +8,12 @@ export const createChromecastError = (code, message) => {
 };
 export const normalizeReceiverApplicationId = (value) => {
     const normalized = value === null || value === void 0 ? void 0 : value.trim().toUpperCase();
-    if (normalized && RECEIVER_APPLICATION_ID_PATTERN.test(normalized)) {
+    // No ID given: callers opt into generic (namespace) discovery and provide
+    // no receiver application ID filter. Nothing to validate.
+    if (!normalized) {
+        return undefined;
+    }
+    if (RECEIVER_APPLICATION_ID_PATTERN.test(normalized)) {
         return normalized;
     }
     throw createChromecastError('INVALID_RECEIVER_APPLICATION_ID', RECEIVER_APPLICATION_ID_VALIDATION_MESSAGE);

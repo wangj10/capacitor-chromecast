@@ -75,20 +75,35 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
 
         if let receiverApplicationId = try resolveReceiverApplicationId(configuredReceiverApplicationId: configuredReceiverApplicationId) {
             try initializeCastContextIfNeeded(receiverApplicationId: receiverApplicationId)
+        } else if discoveryByNamespaces {
+            // Generic mode: initialize the context without a receiver ID so
+            // discovery (and show/isConnected) never dead-ends here.
+            try initializeCastContext(receiverApplicationId: nil)
         }
     }
 
-    func initialize(receiverApplicationId: String) throws {
+    func initialize(receiverApplicationId: String?) throws {
+        // Empty/omitted ID opts into generic discovery: nothing to validate or
+        // store, the cast context initializes from the config discovery mode.
+        guard let receiverApplicationId, !receiverApplicationId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            try initializeCastContext(receiverApplicationId: nil)
+            return
+        }
+
         let normalizedReceiverApplicationId = try Self.validateReceiverApplicationId(receiverApplicationId)
         try initializeCastContextIfNeeded(receiverApplicationId: normalizedReceiverApplicationId)
     }
 
     func show(configuredReceiverApplicationId: String?) throws {
-        guard let receiverApplicationId = try resolveReceiverApplicationId(configuredReceiverApplicationId: configuredReceiverApplicationId) else {
+        // Generic mode: no stored/config ID. The cast context can already run
+        // from namespace discovery; never block the picker on a missing ID.
+        if let receiverApplicationId = try resolveReceiverApplicationId(configuredReceiverApplicationId: configuredReceiverApplicationId) {
+            try initializeCastContextIfNeeded(receiverApplicationId: receiverApplicationId)
+        } else if discoveryByNamespaces {
+            try initializeCastContext(receiverApplicationId: nil)
+        } else {
             throw ChromecastPluginError.notInitialized
         }
-
-        try initializeCastContextIfNeeded(receiverApplicationId: receiverApplicationId)
 
         // Cold-start tolerance: the scene / key window may still be coming up
         // (foregroundActive transition) when JS fires show() right after app
@@ -233,26 +248,32 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
 
         storeReceiverApplicationId(normalizedReceiverApplicationId)
 
+        try initializeCastContext(receiverApplicationId: normalizedReceiverApplicationId)
+
+        activeReceiverApplicationId = normalizedReceiverApplicationId
+        attachSessionListenerIfNeeded()
+    }
+
+    /// Creates the shared cast context. A nil receiver ID means generic mode:
+    /// discovery uses the config's discoveryByNamespaces switch (no app-ID filter).
+    private func initializeCastContext(receiverApplicationId: String?) throws {
         if !GCKCastContext.isSharedInstanceInitialized() {
             let discoveryCriteria: GCKDiscoveryCriteria
-            if discoveryByNamespaces {
-                // Test mode: match devices by the standard media namespace instead
-                // of the receiver app ID. Discovers devices that broadcast the plain
-                // _googlecast._tcp service (e.g. AirServer on a Mac) which the
-                // app-ID-prefixed query misses on iOS.
+            if discoveryByNamespaces || receiverApplicationId == nil {
+                // Generic mode: match devices by the standard media namespace
+                // instead of the receiver app ID. Discovers devices that broadcast
+                // the plain _googlecast._tcp service (e.g. AirServer on a Mac)
+                // which the app-ID-prefixed query misses on iOS.
                 discoveryCriteria = GCKDiscoveryCriteria(namespaces: ["urn:x-cast:com.google.cast.media"])
                 print("[ChromecastPlugin] discovery mode: namespaces (urn:x-cast:com.google.cast.media) — app-ID filter OFF")
             } else {
-                discoveryCriteria = GCKDiscoveryCriteria(applicationID: normalizedReceiverApplicationId)
-                print("[ChromecastPlugin] discovery mode: applicationID (\(normalizedReceiverApplicationId))")
+                discoveryCriteria = GCKDiscoveryCriteria(applicationID: receiverApplicationId!)
+                print("[ChromecastPlugin] discovery mode: applicationID (\(receiverApplicationId!))")
             }
             let options = GCKCastOptions(discoveryCriteria: discoveryCriteria)
             options.physicalVolumeButtonsWillControlDeviceVolume = true
             GCKCastContext.setSharedInstanceWith(options)
         }
-
-        activeReceiverApplicationId = normalizedReceiverApplicationId
-        attachSessionListenerIfNeeded()
     }
 
     private func attachSessionListenerIfNeeded() {

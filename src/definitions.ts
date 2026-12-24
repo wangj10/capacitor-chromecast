@@ -5,8 +5,12 @@ export interface InitializeOptions {
    * Google Cast receiver application ID from the Google Cast Developer Console.
    *
    * This must be an 8-character hexadecimal application ID such as `CC1AD845`.
+   *
+   * Optional: when omitted (or when configured as a generic discovery mode),
+   * discovery matches devices by the standard media namespace
+   * (`urn:x-cast:com.google.cast.media`) instead of a receiver application ID.
    */
-  receiverApplicationId: string;
+  receiverApplicationId?: string;
 }
 
 export interface LoadMediaOptions {
@@ -29,7 +33,7 @@ export interface ChromecastPlugin {
    * Call this once during application startup, or configure the same value in
    * `capacitor.config.*` under `plugins.Chromecast.receiverApplicationId`.
    */
-  initialize(options: InitializeOptions): Promise<void>;
+  initialize(options?: InitializeOptions): Promise<void>;
 
   /**
    * Opens the official native Google Cast device picker.
