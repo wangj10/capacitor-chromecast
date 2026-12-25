@@ -295,18 +295,25 @@ class ChromecastPlugin : Plugin() {
         return castContext ?: throw IllegalStateException(CAST_NOT_AVAILABLE_MESSAGE)
     }
 
+    /**
+     * Read-only resolution. Order: stored ID > valid config ID > Google's
+     * default media receiver (CC1AD845). Never writes: persistence happens
+     * only in load() (config startup) and initialize() (explicit JS call), so
+     * a failing show()/loadMedia() cannot pollute the stored state.
+     *
+     * Persistence note vs iOS: the two platforms keep separate stores
+     * (SharedPreferences vs UserDefaults). initialize({}) on Android persists
+     * CC1AD845, while iOS's initialize(nil) clears the store and resolves the
+     * default at read time — both converge to CC1AD845, the states just look
+     * different when inspected from native side.
+     */
     private fun resolveReceiverApplicationIdForUse(): String {
         val pluginContext = pluginContext() ?: throw IllegalStateException(CAST_NOT_AVAILABLE_MESSAGE)
 
         ChromecastConfiguration.getReceiverApplicationId(pluginContext)?.let { return it }
 
-        val configuredReceiverApplicationId = resolveConfiguredReceiverApplicationId()
-
-        val resolvedReceiverApplicationId = configuredReceiverApplicationId
+        return resolveConfiguredReceiverApplicationId()
             ?: ChromecastConfiguration.DEFAULT_RECEIVER_APPLICATION_ID
-
-        ChromecastConfiguration.setReceiverApplicationId(pluginContext, resolvedReceiverApplicationId)
-        return resolvedReceiverApplicationId
     }
 
     private fun resolveConfiguredReceiverApplicationId(): String? {

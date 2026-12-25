@@ -96,10 +96,21 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
 
     // MARK: Plugin entry points
 
-    /// Called from plugin load(): restores the persisted receiver ID or starts
-    /// discovery with the default receiver so cast is live before the first show().
-    /// Invalid config values are logged here and surface as errors through initialize().
+    /// Called from plugin load(): persists a valid configured receiver ID
+    /// (the only startup write — it pins app-ID mode for this installation)
+    /// or starts discovery with the default receiver so cast is live before
+    /// the first show(). An invalid config ID logs here (initialize() is where
+    /// it surfaces as INVALID_RECEIVER_APPLICATION_ID for the JS side).
     func prepare(configuredReceiverApplicationId: String?) throws {
+        let trimmed = configuredReceiverApplicationId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmed.isEmpty {
+            if let normalized = try? Self.validateReceiverApplicationId(trimmed) {
+                storeReceiverApplicationId(normalized)
+            } else {
+                print("[ChromecastPlugin] invalid receiverApplicationId in capacitor.config (\"\(trimmed)\"): not persisted, falling back to the default receiver chain")
+            }
+        }
+
         try ensureCastContextInitialized(receiverApplicationId: resolveReceiverApplicationIdForUse(configuredReceiverApplicationId: configuredReceiverApplicationId))
     }
 
@@ -127,19 +138,20 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
         // Cold-start tolerance: the scene / key window may still be coming up
         // (foregroundActive transition) when JS fires show() right after app
         // launch. Poll briefly on the main thread instead of failing dead.
-        guard waitForActiveHostView(timeout: Constants.hostViewPollTimeout) != nil else {
+        guard let hostView = waitForActiveHostView(timeout: Constants.hostViewPollTimeout) else {
             print("[ChromecastPlugin] activeHostView FAILED: no host view became available within \(Constants.hostViewPollTimeout)s")
             throw ChromecastPluginError.castNotAvailable
         }
 
-        let presentOverlay = { [weak self] in
-            guard let self, let hostView = self.activeHostView() else { return }
-            self.presentCastOverlay(in: hostView)
-        }
+        // Reuse the polled host view: querying activeHostView() a second time
+        // here could silently fail (key window flapping between the guard and
+        // the overlay presentation) after show() already resolved to JS.
         if Thread.isMainThread {
-            presentOverlay()
+            presentCastOverlay(in: hostView)
         } else {
-            DispatchQueue.main.async(execute: presentOverlay)
+            DispatchQueue.main.async { [weak self] in
+                self?.presentCastOverlay(in: hostView)
+            }
         }
     }
 
@@ -154,6 +166,11 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
         configuredReceiverApplicationId: String?,
         completion: @escaping (ChromecastPluginError?) -> Void
     ) throws {
+        // The request-delegate map below is main-thread-confined (see the
+        // cleanup hop): the wrapper dispatches every entry point to main, so
+        // pin that contract instead of relying on the convention silently.
+        dispatchPrecondition(condition: .onQueue(.main))
+
         let trimmedUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard
             let mediaUrl = URL(string: trimmedUrl),
@@ -225,15 +242,16 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
 
     // MARK: Receiver ID resolution
 
-    /// Resolution order: valid config ID > active ID (already initialized context)
-    /// > stored ID (persisted from an earlier app-ID initialization)
-    /// > Google's default media receiver (CC1AD845). Never fails: an invalid
-    /// config ID falls back to the default chain and surfaces as an error via
-    /// initialize()'s validation instead.
+    /// Read-only resolution. Order: valid config ID > active ID (already
+    /// initialized context) > stored ID (persisted from an earlier app-ID
+    /// initialization) > Google's default media receiver (CC1AD845).
+    /// Never writes and never fails: persistence happens only in prepare()
+    /// (config startup) and initialize() (explicit JS call), so a failing
+    /// show()/loadMedia() cannot pollute the stored state; an invalid config
+    /// ID is logged by prepare() and initialize() reports it as an error.
     private func resolveReceiverApplicationIdForUse(configuredReceiverApplicationId: String?) -> String {
         let trimmed = configuredReceiverApplicationId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !trimmed.isEmpty, let normalized = try? Self.validateReceiverApplicationId(trimmed) {
-            storeReceiverApplicationId(normalized)
             return normalized
         }
 
