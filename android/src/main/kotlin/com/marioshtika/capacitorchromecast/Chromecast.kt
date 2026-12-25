@@ -6,6 +6,9 @@ import java.util.Locale
 internal object ChromecastConfiguration {
     private const val PREFERENCES_NAME = "capacitor.chromecast"
     private const val RECEIVER_APPLICATION_ID_KEY = "receiverApplicationId"
+
+    /** Google's default media receiver: plays plain HLS/MP4 without a custom receiver app. */
+    const val DEFAULT_RECEIVER_APPLICATION_ID = "CC1AD845"
     private val RECEIVER_APPLICATION_ID_PATTERN = Regex("^[A-F0-9]{8}$")
 
     const val INVALID_RECEIVER_APPLICATION_ID_MESSAGE =

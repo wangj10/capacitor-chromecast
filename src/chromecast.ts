@@ -28,8 +28,8 @@ export class ChromecastClient implements ChromecastPlugin {
   constructor(private readonly plugin: NativeChromecastPlugin = nativeChromecastPlugin) {}
 
   async initialize(options?: InitializeOptions): Promise<void> {
-    // Empty/omitted ID opts into generic discovery: only a non-empty value is
-    // validated, so the generic path is never blocked by ID validation.
+    // An omitted ID falls back to Google's default media receiver (CC1AD845)
+    // on the native side; only a non-empty value is validated.
     const receiverApplicationId = normalizeReceiverApplicationId(options?.receiverApplicationId);
 
     if (this.initializedReceiverApplicationId === receiverApplicationId) {

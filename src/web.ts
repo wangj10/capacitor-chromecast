@@ -8,7 +8,8 @@ const unsupportedPlatformError = () =>
 
 export class ChromecastWeb extends WebPlugin implements ChromecastPlugin {
   async initialize(options?: InitializeOptions): Promise<void> {
-    // Optional: generic mode passes no ID; only validate when one is given.
+    // Optional: only validate when an ID is given; an omitted ID falls back
+    // to Google's default media receiver (CC1AD845) on the native side.
     if (options?.receiverApplicationId) {
       normalizeReceiverApplicationId(options.receiverApplicationId);
     }

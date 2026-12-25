@@ -6,9 +6,9 @@ export interface InitializeOptions {
    *
    * This must be an 8-character hexadecimal application ID such as `CC1AD845`.
    *
-   * Optional: when omitted (or when configured as a generic discovery mode),
-   * discovery matches devices by the standard media namespace
-   * (`urn:x-cast:com.google.cast.media`) instead of a receiver application ID.
+   * Optional: when omitted, the native side falls back to Google's default
+   * media receiver application ID (CC1AD845), the standard Cast receiver that
+   * plays plain HLS/MP4 without a custom receiver app.
    */
   receiverApplicationId?: string;
 }
@@ -30,8 +30,9 @@ export interface ChromecastPlugin {
   /**
    * Initializes the native Google Cast SDK with your receiver application ID.
    *
-   * Call this once during application startup, or configure the same value in
-   * `capacitor.config.*` under `plugins.Chromecast.receiverApplicationId`.
+   * Call this once during application startup, configure the same value in
+   * `capacitor.config.*` under `plugins.Chromecast.receiverApplicationId`, or
+   * omit the ID entirely to use Google's default media receiver (CC1AD845).
    */
   initialize(options?: InitializeOptions): Promise<void>;
 

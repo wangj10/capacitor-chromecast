@@ -24,14 +24,10 @@ import com.google.android.gms.cast.framework.SessionManagerListener
 
 @CapacitorPlugin(name = "Chromecast")
 class ChromecastPlugin : Plugin() {
-    private class NotInitializedException(message: String) : IllegalStateException(message)
-
     private class CastSessionNotConnectedException(message: String) : IllegalStateException(message)
 
     companion object {
         private const val EVENT_SESSION_STATE_CHANGED = "sessionStateChanged"
-        private const val NOT_INITIALIZED_MESSAGE =
-            "Google Cast has not been initialized. Call Chromecast.initialize(...) or configure plugins.Chromecast.receiverApplicationId in capacitor.config.*."
         private const val INITIALIZED_WITH_DIFFERENT_RECEIVER_MESSAGE =
             "Google Cast is already initialized with a different receiver application ID. Restart the app before changing it."
         private const val CAST_NOT_AVAILABLE_MESSAGE =
@@ -63,8 +59,15 @@ class ChromecastPlugin : Plugin() {
 
     @PluginMethod
     fun initialize(call: PluginCall) {
+        // An empty/omitted ID falls back to Google's default media receiver
+        // (CC1AD845): the standard Cast logic. Only a non-empty invalid value
+        // is rejected.
         val receiverApplicationId = try {
-            ChromecastConfiguration.requireReceiverApplicationId(call.getString("receiverApplicationId"))
+            call.getString("receiverApplicationId")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { ChromecastConfiguration.requireReceiverApplicationId(it) }
+                ?: ChromecastConfiguration.DEFAULT_RECEIVER_APPLICATION_ID
         } catch (exception: IllegalArgumentException) {
             call.reject(exception.message, "INVALID_RECEIVER_APPLICATION_ID")
             return
@@ -106,12 +109,7 @@ class ChromecastPlugin : Plugin() {
             } catch (exception: IllegalArgumentException) {
                 call.reject(exception.message, "INVALID_RECEIVER_APPLICATION_ID")
             } catch (exception: IllegalStateException) {
-                val code = if (exception is NotInitializedException) {
-                    "NOT_INITIALIZED"
-                } else {
-                    "CAST_CONNECTION_FAILED"
-                }
-                call.reject(exception.message, code)
+                call.reject(exception.message, "CAST_CONNECTION_FAILED")
             } catch (exception: Exception) {
                 call.reject("Failed to open the Google Cast device picker.", "CAST_NOT_AVAILABLE", exception)
             }
@@ -178,12 +176,7 @@ class ChromecastPlugin : Plugin() {
             } catch (exception: CastSessionNotConnectedException) {
                 call.reject(exception.message, "CAST_SESSION_NOT_CONNECTED")
             } catch (exception: IllegalStateException) {
-                val code = if (exception is NotInitializedException) {
-                    "NOT_INITIALIZED"
-                } else {
-                    "CAST_CONNECTION_FAILED"
-                }
-                call.reject(exception.message, code)
+                call.reject(exception.message, "CAST_CONNECTION_FAILED")
             } catch (exception: Exception) {
                 call.reject("Failed to load media on the connected Google Cast device.", "MEDIA_LOAD_FAILED", exception)
             }
@@ -308,10 +301,12 @@ class ChromecastPlugin : Plugin() {
         ChromecastConfiguration.getReceiverApplicationId(pluginContext)?.let { return it }
 
         val configuredReceiverApplicationId = resolveConfiguredReceiverApplicationId()
-            ?: throw NotInitializedException(NOT_INITIALIZED_MESSAGE)
 
-        ChromecastConfiguration.setReceiverApplicationId(pluginContext, configuredReceiverApplicationId)
-        return configuredReceiverApplicationId
+        val resolvedReceiverApplicationId = configuredReceiverApplicationId
+            ?: ChromecastConfiguration.DEFAULT_RECEIVER_APPLICATION_ID
+
+        ChromecastConfiguration.setReceiverApplicationId(pluginContext, resolvedReceiverApplicationId)
+        return resolvedReceiverApplicationId
     }
 
     private fun resolveConfiguredReceiverApplicationId(): String? {

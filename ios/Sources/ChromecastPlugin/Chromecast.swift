@@ -1,20 +1,19 @@
 //
 //  Chromecast.swift
 //
-//  Receiver semantics (fork.12 contract, preserved):
+//  Receiver semantics (standard Google Cast logic, fork.14):
 //  - A non-empty receiverApplicationId (config or JS) initializes discovery
 //    filtered to that app ID and persists it for later launches.
-//  - An empty/omitted ID is an EXPLICIT opt-in to generic (namespace) discovery:
-//    devices are matched by the standard media namespace
-//    (urn:x-cast:com.google.cast.media) instead of an app ID. This finds plain
-//    _googlecast._tcp broadcasters (AirServer on Mac, various Android TV boxes)
-//    that the app-ID-prefixed query misses on iOS. The JS layer relies on this:
+//  - An empty/omitted ID falls back to Google's default media receiver
+//    application ID (CC1AD845): the standard Cast receiver that plays plain
+//    HLS/MP4 without a custom receiver app. The JS layer relies on this —
 //    CastButtonController calls initialize({}) with no ID.
 //  - initialize(nil) also clears any stale stored app ID so later
-//    show()/loadMedia()/isConnected() are not hijacked into the app-ID branch
-//    by leftovers from an earlier ID-based initialization.
-//  - GCKCastContext is a one-shot singleton: a mode switch inside one process
-//    lifetime is a conflict (CAST_CONNECTION_FAILED), not a silent swap.
+//    show()/loadMedia()/isConnected() resolve to the default receiver too,
+//    not to a leftover from an earlier ID-based initialization.
+//  - GCKCastContext is a one-shot singleton: switching receiver IDs inside
+//    one process lifetime is a conflict (CAST_CONNECTION_FAILED), not a
+//    silent swap.
 //
 
 import Foundation
@@ -38,7 +37,7 @@ enum ChromecastPluginError: String, Error {
     var message: String {
         switch self {
         case .notInitialized:
-            return "Google Cast has not been initialized. Call Chromecast.initialize({ receiverApplicationId }) with an 8-character hexadecimal receiver application ID, or call it without an ID to opt into generic namespace discovery."
+            return "Google Cast has not been initialized. Call Chromecast.initialize({ receiverApplicationId }) with an 8-character hexadecimal receiver application ID, or call it without an ID to use Google's default media receiver (CC1AD845)."
         case .invalidReceiverApplicationId:
             return "Receiver application ID must be an 8-character hexadecimal Google Cast receiver application ID."
         case .invalidMediaUrl:
@@ -46,7 +45,7 @@ enum ChromecastPluginError: String, Error {
         case .castNotAvailable:
             return "The native Google Cast device picker is not currently available."
         case .castConnectionFailed:
-            return "Google Cast is already initialized with a different receiver application ID or discovery mode. Restart the app before changing it."
+            return "Google Cast is already initialized with a different receiver application ID. Restart the app before changing it."
         case .castSessionNotConnected:
             return "No active Google Cast session is connected. Call Chromecast.show() and connect to a device first."
         case .mediaLoadFailed:
@@ -61,27 +60,12 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
     private enum Constants {
         static let defaultsSuiteName = "capacitor.chromecast"
         static let receiverApplicationIdKey = "receiverApplicationId"
+        /// Google's default media receiver: plays plain HLS/MP4 without a custom receiver app.
+        static let defaultReceiverApplicationId = "CC1AD845"
         static let overlayContainerTag = 9133701
         static let overlaySize: CGFloat = 220
         static let hostViewPollTimeout: TimeInterval = 1.5
         static let hostViewPollInterval: TimeInterval = 0.1
-        static let mediaNamespace = "urn:x-cast:com.google.cast.media"
-    }
-
-    /// Discovery strategy of the (one-shot) shared cast context.
-    /// Equatable so a mode switch inside one process lifetime is detected as a conflict.
-    private enum DiscoveryMode: Equatable {
-        case applicationID(String)
-        case namespaces
-
-        var logDescription: String {
-            switch self {
-            case .applicationID(let appId):
-                return "applicationID(\(appId))"
-            case .namespaces:
-                return "namespaces(\(Constants.mediaNamespace))"
-            }
-        }
     }
 
     private static let receiverIdRegex: NSRegularExpression = {
@@ -91,8 +75,8 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
 
     private let userDefaults: UserDefaults
 
-    /// Discovery mode of the shared cast context for this process; nil before first initialization.
-    private var activeDiscoveryMode: DiscoveryMode?
+    /// Receiver app ID of the (one-shot) shared cast context; nil before first initialization.
+    private var activeReceiverApplicationId: String?
     private var sessionListenerAttached = false
     private var mediaLoadRequestDelegates: [Int: MediaLoadRequestDelegate] = [:]
     private weak var activeOverlayBackdrop: UIView?
@@ -112,42 +96,33 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
 
     // MARK: Plugin entry points
 
-    /// Called from plugin load(): restores the persisted receiver ID (app-ID mode)
-    /// or starts generic discovery so cast is live before the first show().
+    /// Called from plugin load(): restores the persisted receiver ID or starts
+    /// discovery with the default receiver so cast is live before the first show().
     /// Invalid config values are logged here and surface as errors through initialize().
     func prepare(configuredReceiverApplicationId: String?) throws {
-        if let mode = resolveConfiguredOrStoredDiscoveryMode(configuredReceiverApplicationId: configuredReceiverApplicationId, persistResolvedId: true) {
-            try ensureCastContextInitialized(mode: mode)
-        } else {
-            // No stored/config ID: generic mode is the default, not an error.
-            try ensureCastContextInitialized(mode: .namespaces)
-        }
+        try ensureCastContextInitialized(receiverApplicationId: resolveReceiverApplicationIdForUse(configuredReceiverApplicationId: configuredReceiverApplicationId))
     }
 
-    /// Explicit JS call. Empty/omitted ID opts into generic discovery and clears
-    /// any stale stored app ID (fork.12 contract; the JS layer relies on it).
+    /// Explicit JS call. Empty/omitted ID falls back to Google's default media
+    /// receiver (CC1AD845) and clears any stale stored app ID (the JS layer
+    /// relies on this: CastButtonController calls initialize({})).
     func initialize(receiverApplicationId: String?) throws {
         let trimmed = receiverApplicationId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !trimmed.isEmpty {
             let normalized = try Self.validateReceiverApplicationId(trimmed)
             storeReceiverApplicationId(normalized)
-            try ensureCastContextInitialized(mode: .applicationID(normalized))
+            try ensureCastContextInitialized(receiverApplicationId: normalized)
             return
         }
 
-        // Explicit generic opt-in: drop any stale app ID so later
-        // show()/loadMedia()/isConnected() resolve to generic mode too.
+        // No ID: explicit default-receiver mode. Drop any stale app ID so later
+        // show()/loadMedia()/isConnected() resolve to the default receiver too.
         userDefaults.removeObject(forKey: Constants.receiverApplicationIdKey)
-        try ensureCastContextInitialized(mode: .namespaces)
+        try ensureCastContextInitialized(receiverApplicationId: Constants.defaultReceiverApplicationId)
     }
 
     func show(configuredReceiverApplicationId: String?) throws {
-        if let mode = resolveConfiguredOrStoredDiscoveryMode(configuredReceiverApplicationId: configuredReceiverApplicationId, persistResolvedId: true) {
-            try ensureCastContextInitialized(mode: mode)
-        } else {
-            // Generic mode: never block the picker on a missing ID or a config flag.
-            try ensureCastContextInitialized(mode: .namespaces)
-        }
+        try ensureCastContextInitialized(receiverApplicationId: resolveReceiverApplicationIdForUse(configuredReceiverApplicationId: configuredReceiverApplicationId))
 
         // Cold-start tolerance: the scene / key window may still be coming up
         // (foregroundActive transition) when JS fires show() right after app
@@ -190,15 +165,7 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
             throw ChromecastPluginError.invalidMediaUrl
         }
 
-        // Receiver ID is only required for launching the receiver app in app-ID
-        // mode. In generic mode the session is already live on the connected
-        // device; blocking media loading on a missing ID would dead-end the
-        // whole flow after a successful connection.
-        if let mode = resolveConfiguredOrStoredDiscoveryMode(configuredReceiverApplicationId: configuredReceiverApplicationId, persistResolvedId: true) {
-            try ensureCastContextInitialized(mode: mode)
-        } else {
-            try ensureCastContextInitialized(mode: .namespaces)
-        }
+        try ensureCastContextInitialized(receiverApplicationId: resolveReceiverApplicationIdForUse(configuredReceiverApplicationId: configuredReceiverApplicationId))
 
         guard
             GCKCastContext.isSharedInstanceInitialized(),
@@ -237,13 +204,7 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
     }
 
     func isConnected(configuredReceiverApplicationId: String?) throws -> Bool {
-        // Generic mode: same contract as show()/loadMedia(); an unconnected
-        // context is just an isConnected=false result, never notInitialized.
-        if let mode = resolveConfiguredOrStoredDiscoveryMode(configuredReceiverApplicationId: configuredReceiverApplicationId, persistResolvedId: true) {
-            try ensureCastContextInitialized(mode: mode)
-        } else {
-            try ensureCastContextInitialized(mode: .namespaces)
-        }
+        try ensureCastContextInitialized(receiverApplicationId: resolveReceiverApplicationIdForUse(configuredReceiverApplicationId: configuredReceiverApplicationId))
 
         guard GCKCastContext.isSharedInstanceInitialized() else {
             return false
@@ -262,71 +223,55 @@ final class Chromecast: NSObject, GCKSessionManagerListener {
         return normalized
     }
 
-    // MARK: Discovery mode resolution
+    // MARK: Receiver ID resolution
 
-    /// Resolution order: explicit config ID > active mode (already initialized context)
-    /// > stored ID (persisted app-ID initialization from an earlier session).
-    /// Returns nil for generic (namespace) discovery. persistResolvedId=true
-    /// writes a resolved app ID so later sessions restore app-ID mode; that
-    /// write only happens on the plugin's public entry points, never from
-    /// internal reads.
-    private func resolveConfiguredOrStoredDiscoveryMode(
-        configuredReceiverApplicationId: String?,
-        persistResolvedId: Bool
-    ) -> DiscoveryMode? {
+    /// Resolution order: valid config ID > active ID (already initialized context)
+    /// > stored ID (persisted from an earlier app-ID initialization)
+    /// > Google's default media receiver (CC1AD845). Never fails: an invalid
+    /// config ID falls back to the default chain and surfaces as an error via
+    /// initialize()'s validation instead.
+    private func resolveReceiverApplicationIdForUse(configuredReceiverApplicationId: String?) -> String {
         let trimmed = configuredReceiverApplicationId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !trimmed.isEmpty {
-            guard let normalized = try? Self.validateReceiverApplicationId(trimmed) else {
-                // Invalid config ID: generic mode is the safe fallback, the
-                // invalid value surfaces via initialize()'s validation instead.
-                return nil
-            }
-            if persistResolvedId {
-                storeReceiverApplicationId(normalized)
-            }
-            return .applicationID(normalized)
+        if !trimmed.isEmpty, let normalized = try? Self.validateReceiverApplicationId(trimmed) {
+            storeReceiverApplicationId(normalized)
+            return normalized
         }
 
-        if let activeDiscoveryMode {
-            return activeDiscoveryMode
+        if let activeReceiverApplicationId {
+            return activeReceiverApplicationId
         }
 
-        guard let stored = userDefaults.string(forKey: Constants.receiverApplicationIdKey),
-              let normalized = try? Self.validateReceiverApplicationId(stored) else {
-            return nil
+        if let stored = userDefaults.string(forKey: Constants.receiverApplicationIdKey),
+           let normalized = try? Self.validateReceiverApplicationId(stored) {
+            return normalized
         }
-        return .applicationID(normalized)
+
+        return Constants.defaultReceiverApplicationId
     }
 
     // MARK: Cast context lifecycle
 
-    private func ensureCastContextInitialized(mode: DiscoveryMode) throws {
+    private func ensureCastContextInitialized(receiverApplicationId: String) throws {
         if GCKCastContext.isSharedInstanceInitialized() {
-            if let activeDiscoveryMode, activeDiscoveryMode != mode {
-                print("[ChromecastPlugin] discovery mode conflict: active=\(activeDiscoveryMode.logDescription), requested=\(mode.logDescription)")
+            if let activeReceiverApplicationId, activeReceiverApplicationId != receiverApplicationId {
+                print("[ChromecastPlugin] receiver ID conflict: active=\(activeReceiverApplicationId), requested=\(receiverApplicationId)")
                 throw ChromecastPluginError.castConnectionFailed
             }
-            if activeDiscoveryMode == nil {
+            if activeReceiverApplicationId == nil {
                 // Context was initialized outside this wrapper (e.g. from an
-                // earlier code path): adopt the requested mode only if consistent.
-                activeDiscoveryMode = mode
+                // earlier code path): adopt the requested ID only if consistent.
+                activeReceiverApplicationId = receiverApplicationId
             }
             attachSessionListenerIfNeeded()
             return
         }
 
-        let criteria: GCKDiscoveryCriteria
-        switch mode {
-        case .applicationID(let appId):
-            criteria = GCKDiscoveryCriteria(applicationID: appId)
-        case .namespaces:
-            criteria = GCKDiscoveryCriteria(namespaces: [Constants.mediaNamespace])
-        }
-        print("[ChromecastPlugin] initializing GCKCastContext with \(mode.logDescription)")
+        print("[ChromecastPlugin] initializing GCKCastContext with receiver application ID \(receiverApplicationId)")
+        let criteria = GCKDiscoveryCriteria(applicationID: receiverApplicationId)
         let options = GCKCastOptions(discoveryCriteria: criteria)
         options.physicalVolumeButtonsWillControlDeviceVolume = true
         GCKCastContext.setSharedInstanceWith(options)
-        activeDiscoveryMode = mode
+        activeReceiverApplicationId = receiverApplicationId
         attachSessionListenerIfNeeded()
     }
 
